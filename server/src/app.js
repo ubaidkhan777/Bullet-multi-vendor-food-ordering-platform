@@ -1,0 +1,16 @@
+const express = require('express');
+const cors = require('cors');
+const morgan = require('morgan');
+const routes = require('./routes');
+const { notFound, errorHandler } = require('./middleware/error');
+const { DIR } = require('./utils/uploads');
+const app = express();
+app.use(cors({ origin: process.env.CLIENT_URL || true }));
+app.use(express.json());
+if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
+app.use('/uploads', express.static(DIR, { maxAge: '30d', immutable: true, index: false, dotfiles: 'deny', setHeaders: (res) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); } }));
+app.get('/api/health', (req, res) => res.json({ ok: true, app: 'Bullet API', db: require('mongoose').connection.readyState === 1 ? 'connected' : 'disconnected' }));
+app.use('/api', routes);
+app.use(notFound);
+app.use(errorHandler);
+module.exports = app;
