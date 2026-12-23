@@ -11,5 +11,8 @@ module.exports = {
   get BULLET_EXTRA_PER_KM() { return Number(process.env.BULLET_EXTRA_PER_KM || 30); },      // Rs per km beyond that
   get RIDER_SPEED_KMH() { return Number(process.env.RIDER_SPEED_KMH || 25); },
   get PICKUP_STOP_MIN() { return Number(process.env.PICKUP_STOP_MIN || 4); },               // minutes the rider spends at each store
+  get DEFAULT_PREP_MIN() { return Number(process.env.DEFAULT_PREP_MIN || 15); },
+  get DISPATCH_TRAVEL_MIN() { return Number(process.env.DISPATCH_TRAVEL_MIN || 8); },       // rider is called this long before the slowest kitchen is ready
+  RIDER_ACTIVE_STATUSES: ['Received', 'Preparing', 'Ready', 'Served', 'Out for Delivery'],
   PAYMENT_METHODS: ['cash', 'card', 'wallet'],
 };

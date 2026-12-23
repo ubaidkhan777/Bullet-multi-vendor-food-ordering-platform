@@ -16,7 +16,7 @@ exports.deleteCategory = asyncHandler(async (req, res) => {
   if (!c) throw new ApiError(404, 'Category not found'); res.json({ message: 'Deleted' });
 });
 
-const F = ['name', 'description', 'price', 'categoryId', 'available', 'image'];
+const F = ['name', 'description', 'price', 'categoryId', 'available', 'image', 'prepMinutes'];
 const clean = (body) => { const b = pick(body, F); if ('image' in b) b.image = imageUrl(b.image); return b; };
 const ownCategory = async (req, categoryId) => { if (categoryId && !(await Category.exists({ _id: categoryId, vendorId: req.vendorId }))) throw new ApiError(400, 'Category does not belong to your vendor'); };
 exports.listItems = asyncHandler(async (req, res) => res.json(await MenuItem.find({ vendorId: req.vendorId }).sort('name')));

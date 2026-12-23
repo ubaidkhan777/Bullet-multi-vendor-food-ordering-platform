@@ -7,7 +7,7 @@ export default function RiderDashboard() {
   const [tab, setTab] = useState('active');
   const { data, error, act } = useLoad(async () => (await api.get('/delivery/my', { params: tab === 'history' ? { history: 1 } : {} })).data, [tab], 15000);
   const [avail, setAvail] = useState(true);
-  const onJob = tab === 'active' && (data || []).some((o) => ['Served', 'Out for Delivery'].includes(o.status));
+  const onJob = tab === 'active' && (data || []).some((o) => o.status !== 'Delivered');
   const { state, pos } = useShareLocation(onJob);
   const SHARE = { sharing: ['ok', 'Sharing your live location with customers on this job'], denied: ['error', 'Location is blocked. Allow it in the browser so customers can track you.'], unsupported: ['error', 'This device cannot share location.'], error: ['error', 'Could not read your location. Check GPS and try again.'] }[state];
   return (
@@ -23,6 +23,7 @@ export default function RiderDashboard() {
           <TrackMap order={o} riderPos={pos} forRider />
           <small className="muted">Assigned {fmt(o.delivery.assignedAt)} · Picked up {fmt(o.delivery.pickedUpAt)} · Delivered {fmt(o.delivery.deliveredAt)}</small>
           <div className="row">
+            {['Received', 'Preparing', 'Ready'].includes(o.status) && <small className="muted">Still cooking. Head to the first store; pickup unlocks when every kitchen has served.</small>}
             {o.status === 'Served' && <button onClick={() => act(api.patch(`/delivery/${o._id}/pickup`), 'Marked picked up')}>Mark picked up</button>}
             {o.status === 'Out for Delivery' && <button onClick={() => act(api.patch(`/delivery/${o._id}/deliver`), 'Delivered — payment recorded')}>Mark delivered</button>}</div>
         </div>))}

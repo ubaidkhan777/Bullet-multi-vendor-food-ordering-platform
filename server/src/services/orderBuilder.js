@@ -20,6 +20,7 @@ exports.buildVendorGroups = async (rawItems, initialStatus) => {
     const g = groups.get(key); const line = m.price * it.quantity;
     g.items.push({ menuItemId: m._id, name: m.name, price: m.price, quantity: it.quantity, lineTotal: line });
     g.subtotal += line;
+    g.prepMinutes = Math.max(g.prepMinutes || 0, m.prepMinutes || 15);   // dishes in one kitchen cook side by side
   }
   return [...groups.values()];
 };

@@ -9,6 +9,7 @@ import { VendorLogo, Cover } from '../Logo';
 const NEXT = { Scheduled: 'Received', Received: 'Preparing', Preparing: 'Ready', Ready: 'Served' };
 
 function OrderCards({ orders, act, pre }) {
+  const [prep, setPrep] = useState({});
   if (!orders) return <p>Loading…</p>;
   if (!orders.length) return <Empty>{pre ? 'No upcoming pre-orders.' : 'No orders.'}</Empty>;
   return orders.map((o) => { const g = o.vendorGroups[0]; const next = NEXT[g.status]; const locked = ['Out for Delivery', 'Delivered', 'Collected', 'Cancelled'].includes(o.status); const pickup = o.fulfilment === 'pickup';
@@ -16,9 +17,11 @@ function OrderCards({ orders, act, pre }) {
       <div className="card" key={o._id}>
         <div className="between"><h3>{o.type === 'preorder' ? `Pre-order${pickup ? ' (pickup)' : ''} — clears ${fmt(o.clearingTime)}` : o.type === 'bullet_train' ? 'Bullet Train' : 'Instant order'} <small className="muted">#{o._id.slice(-5)}</small></h3><Status s={o.status === 'Cancelled' ? 'Cancelled' : o.status === 'Collected' ? 'Collected' : g.status} /></div>
         <small className="muted">{o.customerId?.name} · {fmt(o.createdAt)}</small>
+        {o.startAt && !locked && <p className="muted">{new Date(o.startAt) - Date.now() < 60000 ? 'Start cooking now.' : `Start around ${fmt(o.startAt)} so all kitchens finish together.`}</p>}
         {g.items.map((i, k) => <div key={k} className="between line"><span>{i.quantity} × {i.name}</span><span>{money(i.lineTotal)}</span></div>)}
         <div className="between"><b>Your subtotal {money(g.subtotal)}</b>
-          {next && !locked && <button onClick={() => act(api.patch(`/orders/vendor/${o._id}/status`, { status: next }), `Marked ${next}`)}>{g.status === 'Scheduled' ? 'Start early → Received' : `Mark ${next}`}</button>}
+          {next === 'Preparing' && !locked && <label>Ready in <input type="number" min="1" max="180" placeholder={g.prepMinutes || 15} value={prep[o._id] || ''} onChange={(e) => setPrep({ ...prep, [o._id]: e.target.value })} /> min</label>}
+          {next && !locked && <button onClick={() => act(api.patch(`/orders/vendor/${o._id}/status`, { status: next, prepMinutes: prep[o._id] }), `Marked ${next}`)}>{g.status === 'Scheduled' ? 'Start early → Received' : `Mark ${next}`}</button>}
           {!next && pickup && o.status === 'Served' && <button onClick={() => act(api.patch(`/orders/vendor/${o._id}/collect`), 'Marked collected')}>Mark collected</button>}
           {!next && !(pickup && o.status === 'Served') && <small className="muted">{o.status === 'Collected' ? 'Collected by the customer' : o.status === 'Delivered' ? 'Delivered' : pickup ? 'Waiting for the customer' : 'Served — rider handles delivery'}</small>}</div>
       </div>); });
@@ -35,7 +38,7 @@ function Orders({ pre }) {
 function Menu() {
   const cats = useLoad(async () => (await api.get('/menu/categories')).data, []);
   const items = useLoad(async () => (await api.get('/menu/items')).data, []);
-  const [cname, setCname] = useState(''); const blank = { name: '', description: '', price: '', categoryId: '', image: '' }; const [it, setIt] = useState(blank); const [edit, setEdit] = useState(null);
+  const [cname, setCname] = useState(''); const blank = { name: '', description: '', price: '', categoryId: '', image: '', prepMinutes: 15 }; const [it, setIt] = useState(blank); const [edit, setEdit] = useState(null);
   const refresh = () => { cats.reload(); items.reload(); };
   const run = async (p, ok) => { await items.act(p, ok); refresh(); };
   const save = async () => { await run(edit ? api.patch(`/menu/items/${edit}`, it) : api.post('/menu/items', it), 'Saved'); setIt(blank); setEdit(null); };
@@ -47,6 +50,7 @@ function Menu() {
         <input placeholder="Name" value={it.name} onChange={(e) => setIt({ ...it, name: e.target.value })} />
         <input placeholder="Description" value={it.description} onChange={(e) => setIt({ ...it, description: e.target.value })} />
         <input type="number" placeholder="Price" value={it.price} onChange={(e) => setIt({ ...it, price: e.target.value })} />
+        <label>Prep time (minutes) <input type="number" min="1" max="180" value={it.prepMinutes} onChange={(e) => setIt({ ...it, prepMinutes: e.target.value })} /></label>
         <Photos value={it.image ? [it.image] : []} onChange={(a) => setIt({ ...it, image: a[0] || '' })} label="Dish photo" maxPx={1200} size={104} />
         <select value={it.categoryId} onChange={(e) => setIt({ ...it, categoryId: e.target.value })}><option value="">Category…</option>{(cats.data || []).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</select>
         <div className="row"><button onClick={save}>{edit ? 'Update' : 'Add item'}</button>{edit && <button className="link" onClick={() => { setEdit(null); setIt(blank); }}>cancel</button>}</div></div></div>
@@ -54,7 +58,7 @@ function Menu() {
       <div className="card item-row" key={m._id}>{m.image && <img className="thumb" src={m.image} alt={m.name} loading="lazy" />}<div className="grow"><div className="between"><b>{m.name}</b><span>{money(m.price)}</span></div>
         <small className="muted">{(cats.data || []).find((c) => c._id === m.categoryId)?.name} · {m.ratingCount ? `★ ${m.avgRating} (${m.ratingCount})` : 'no ratings'}</small>
         <div className="row"><button className="sm" onClick={() => run(api.patch(`/menu/items/${m._id}`, { available: !m.available }))}>{m.available ? 'Mark unavailable' : 'Mark available'}</button>
-          <button className="sm" onClick={() => { setEdit(m._id); setIt({ name: m.name, description: m.description || '', price: m.price, categoryId: m.categoryId, image: m.image || '' }); }}>Edit</button>
+          <button className="sm" onClick={() => { setEdit(m._id); setIt({ name: m.name, description: m.description || '', price: m.price, categoryId: m.categoryId, image: m.image || '', prepMinutes: m.prepMinutes || 15 }); }}>Edit</button>
           <button className="sm danger" onClick={() => run(api.delete(`/menu/items/${m._id}`), 'Deleted')}>Delete</button></div></div></div>))}</div></div>);
 }
 
@@ -99,7 +103,7 @@ export function Reports({ vendorId }) {
 function Delivery() {
   const pend = useLoad(async () => (await api.get('/delivery/pending')).data, [], 10000);
   const riders = useLoad(async () => (await api.get('/delivery/riders')).data, []);
-  return (<><h3>Served orders waiting for a rider</h3>{pend.data && !pend.data.length && <Empty>None — riders are auto-assigned when all vendors have served.</Empty>}
+  return (<><h3>Served orders waiting for a rider</h3>{pend.data && !pend.data.length && <Empty>None — riders are auto-assigned shortly before the food is ready.</Empty>}
     {(pend.data || []).map((o) => <div className="card between" key={o._id}><span>#{o._id.slice(-5)} · {o.vendorGroups.map((g) => g.vendorName).join(', ')} · {o.deliveryAddress}</span>
       <span><button className="sm" onClick={() => pend.act(api.post(`/delivery/${o._id}/assign`, {}), 'Rider assigned')}>Auto-assign</button> {(riders.data || []).map((r) => <button key={r._id} className="sm" onClick={() => pend.act(api.post(`/delivery/${o._id}/assign`, { riderId: r._id }), 'Rider assigned')}>{r.name} ({r.activeDeliveries})</button>)}</span></div>)}</>);
 }

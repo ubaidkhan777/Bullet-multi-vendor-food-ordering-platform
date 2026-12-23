@@ -3,7 +3,7 @@ const Cart = require('../models/Cart');
 const { buildVendorGroups } = require('../services/orderBuilder');
 const { autoAssign } = require('../services/delivery');
 const { recordPayment } = require('../services/payment');
-const { DELIVERY_FEE, STAGES, PREORDER_MIN_LEAD_MIN, PAYMENT_METHODS } = require('../config/constants');
+const { DELIVERY_FEE, STAGES, PREORDER_MIN_LEAD_MIN, PAYMENT_METHODS, DEFAULT_PREP_MIN } = require('../config/constants');
 const { parseLatLng } = require('../utils/geo');
 const { ApiError, asyncHandler } = require('../utils/helpers');
 
@@ -58,8 +58,27 @@ exports.cancel = asyncHandler(async (req, res) => {
   o.status = 'Cancelled'; await o.save(); res.json(o);
 });
 
+// recompute the overall status, then re-read to confirm no other kitchen changed it meanwhile
+const syncStatus = async (id) => {
+  for (let i = 0; i < 5; i++) {
+    const o = await Order.findById(id); const before = o.status;
+    o.refreshStatus();
+    if (o.status === before) return o;
+    await Order.updateOne({ _id: id, status: before }, { $set: { status: o.status } });
+  }
+  return Order.findById(id);
+};
+
 // ORDER PROCESSING & TRACKING (vendor staff) — each vendor sees/updates only its own group
-const view = (o, vid) => { const x = o.toObject(); x.vendorGroups = x.vendorGroups.filter((g) => String(g.vendorId) === vid); return x; };
+// when this kitchen should start so that all kitchens finish together
+const startAt = (o, vid, now = Date.now()) => {
+  const own = o.vendorGroups.find((g) => String(g.vendorId) === vid);
+  if (!own || own.status !== 'Received' || o.vendorGroups.length < 2 || o.fulfilment === 'pickup') return undefined;
+  const prep = (g) => (g.prepMinutes || DEFAULT_PREP_MIN) * 60000;
+  const finish = Math.max(...o.vendorGroups.map((g) => (g.readyAt ? new Date(g.readyAt).getTime() : now + prep(g))));
+  return new Date(Math.max(now, finish - prep(own)));
+};
+const view = (o, vid) => { const x = o.toObject(); x.startAt = startAt(x, vid); x.vendorGroups = x.vendorGroups.filter((g) => String(g.vendorId) === vid); return x; };
 exports.vendorOrders = asyncHandler(async (req, res) => {
   const q = { 'vendorGroups.vendorId': req.vendorId, status: { $ne: 'Open' } };
   if (req.query.type) q.type = req.query.type;
@@ -80,10 +99,21 @@ exports.vendorUpdateStatus = asyncHandler(async (req, res) => {
   const g = o.vendorGroups.find((x) => String(x.vendorId) === req.vendorId);
   const next = g.status === 'Scheduled' ? 'Received' : STAGES[STAGES.indexOf(g.status) + 1];
   if (!next || req.body.status !== next) throw new ApiError(400, next ? `Next status must be "${next}"` : 'Already served');
-  g.status = next; g.statusHistory.push({ status: next });
-  o.refreshStatus();
-  if (o.fulfilment !== 'pickup' && o.vendorGroups.every((x) => x.status === 'Served')) await autoAssign(o); // rider assigned after served (pickup orders have no rider)
-  await o.save(); res.json(view(o, req.vendorId));
+  const set = { 'vendorGroups.$.status': next };
+  if (next === 'Preparing') {
+    const mins = req.body.prepMinutes == null || req.body.prepMinutes === '' ? (g.prepMinutes || DEFAULT_PREP_MIN) : Number(req.body.prepMinutes);
+    if (!(mins >= 1 && mins <= 180)) throw new ApiError(400, 'Prep time must be between 1 and 180 minutes');
+    set['vendorGroups.$.readyAt'] = new Date(Date.now() + mins * 60000);
+  }
+  if (next === 'Ready') set['vendorGroups.$.readyAt'] = new Date();
+  // update only this vendor's group, so two kitchens finishing together can't overwrite each other
+  const r = await Order.updateOne(
+    { _id: o._id, vendorGroups: { $elemMatch: { vendorId: g.vendorId, status: g.status } } },
+    { $set: set, $push: { 'vendorGroups.$.statusHistory': { status: next, at: new Date() } } });
+  if (!r.modifiedCount) throw new ApiError(409, 'Order changed, please refresh');
+  const fresh = await syncStatus(o._id);
+  await autoAssign(fresh);
+  res.json(view(await Order.findById(o._id), req.vendorId));
 });
 // pickup pre-orders: the customer collects at the counter, staff close the order and the payment is recorded
 exports.vendorCollect = asyncHandler(async (req, res) => {

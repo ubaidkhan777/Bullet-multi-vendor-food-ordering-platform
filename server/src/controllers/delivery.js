@@ -1,13 +1,14 @@
 const Order = require('../models/Order');
 const User = require('../models/User');
 const { pickRider, assign } = require('../services/delivery');
+const { RIDER_ACTIVE_STATUSES } = require('../config/constants');
 const { recordPayment } = require('../services/payment');
 const { ApiError, asyncHandler } = require('../utils/helpers');
 const { parseLatLng } = require('../utils/geo');
 
 exports.riders = asyncHandler(async (req, res) => {
   const riders = await User.find({ role: 'delivery', isActive: true }).select('name phone isAvailable');
-  const busy = await Order.aggregate([{ $match: { status: { $in: ['Served', 'Out for Delivery'] }, 'delivery.riderId': { $ne: null } } }, { $group: { _id: '$delivery.riderId', n: { $sum: 1 } } }]);
+  const busy = await Order.aggregate([{ $match: { status: { $in: RIDER_ACTIVE_STATUSES }, 'delivery.riderId': { $ne: null } } }, { $group: { _id: '$delivery.riderId', n: { $sum: 1 } } }]);
   const m = new Map(busy.map((b) => [String(b._id), b.n]));
   res.json(riders.map((r) => ({ ...r.toObject(), activeDeliveries: m.get(String(r._id)) || 0 })));
 });
@@ -30,7 +31,7 @@ exports.assignRider = asyncHandler(async (req, res) => {
 });
 exports.myDeliveries = asyncHandler(async (req, res) => {
   const q = { 'delivery.riderId': req.user._id };
-  q.status = req.query.history ? 'Delivered' : { $in: ['Served', 'Out for Delivery'] };
+  q.status = req.query.history ? 'Delivered' : { $in: RIDER_ACTIVE_STATUSES };
   res.json(await Order.find(q).sort('-updatedAt').populate('customerId', 'name phone'));
 });
 const mineOrder = async (req) => {
@@ -53,6 +54,6 @@ exports.availability = asyncHandler(async (req, res) => { req.user.isAvailable =
 exports.location = asyncHandler(async (req, res) => {
   const p = parseLatLng({ lat: req.body.lat, lng: req.body.lng });
   if (!p) throw new ApiError(400, 'lat and lng are required');
-  const r = await Order.updateMany({ 'delivery.riderId': req.user._id, status: { $in: ['Served', 'Out for Delivery'] } }, { $set: { 'delivery.riderLocation': { ...p, at: new Date() } } });
+  const r = await Order.updateMany({ 'delivery.riderId': req.user._id, status: { $in: RIDER_ACTIVE_STATUSES } }, { $set: { 'delivery.riderLocation': { ...p, at: new Date() } } });
   res.json({ updated: r.modifiedCount });
 });

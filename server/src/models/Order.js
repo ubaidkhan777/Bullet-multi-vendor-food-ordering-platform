@@ -11,6 +11,8 @@ const vendorGroup = new Schema({
   vendorName: String,
   items: [orderItem],
   subtotal: Number,
+  prepMinutes: Number,   // longest dish in this kitchen's part
+  readyAt: Date,   // kitchen's estimate, set at Preparing; actual time once Ready
   status: { type: String, enum: ['Scheduled', 'Received', 'Preparing', 'Ready', 'Served'], default: 'Received' },
   statusHistory: [new Schema({ status: String, at: { type: Date, default: Date.now } }, { _id: false })],
 }, { _id: false });

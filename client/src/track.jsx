@@ -3,7 +3,7 @@ import api from './api';
 import { MapView } from './MapLazy';
 import { distanceKm, useVendorCoords } from './geo';
 
-const ACTIVE = ['Served', 'Out for Delivery'];
+const ACTIVE = ['Received', 'Preparing', 'Ready', 'Served', 'Out for Delivery'];
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000)); return s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`; };
 
 // Rider side: while on a job, stream the device position (every 6 s while moving, plus a 15 s heartbeat when still)

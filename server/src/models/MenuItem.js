@@ -14,6 +14,7 @@ const menuItemSchema = new Schema({
   description: { type: String, trim: true, maxlength: 300 },
   price: { type: Number, required: true, min: [1, 'Price must be positive'] },
   available: { type: Boolean, default: true },
+  prepMinutes: { type: Number, default: 15, min: 1, max: 180 },
   image: { type: String, default: '' },
   reviews: [reviewSchema],
   avgRating: { type: Number, default: 0 },

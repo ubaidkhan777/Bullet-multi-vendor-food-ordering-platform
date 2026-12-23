@@ -1,4 +1,5 @@
 const Order = require('../models/Order');
+const { dispatchDue } = require('./delivery');
 const { PREORDER_RELEASE_LEAD_MIN } = require('../config/constants');
 
 // Pre-order clearing: when clearingTime is near, release scheduled groups to the kitchen (Received)
@@ -11,4 +12,7 @@ exports.releasePreorders = async () => {
   }
   return due.length;
 };
-exports.start = () => setInterval(() => exports.releasePreorders().catch((e) => console.error('scheduler', e.message)), 60000);
+exports.start = () => setInterval(() => {
+  exports.releasePreorders().catch((e) => console.error('scheduler', e.message));
+  dispatchDue().catch((e) => console.error('dispatch', e.message));
+}, 60000);
