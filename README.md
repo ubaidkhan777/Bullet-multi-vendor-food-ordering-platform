@@ -122,4 +122,3 @@ The seed's default admin password is `admin123` unless `SEED_ADMIN_PASSWORD` was
 
 **Pre-order pickup**: a pre-order can be `delivery` (as before) or `pickup` (`fulfilment` on `POST /orders/checkout`). Pickup needs no address, has no rider and no delivery fee, and works with one vendor at a time.
 When the kitchen marks it Served, staff press **Mark collected** (`PATCH /orders/vendor/:id/collect`): status `Collected`, payment recorded, and the customer can review.
-"# Bullet-multi-vendor-food-ordering-platform" 
